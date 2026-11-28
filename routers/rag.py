@@ -37,17 +37,44 @@ class QueryIn(BaseModel):
     source: str | None = Field(
         None, description="只在某个源文件里检索，如 routers/auth.py；不传 = 全库"
     )
+    rerank: bool | None = Field(
+        None,
+        description="是否用 cross-encoder 重排；不传 = 走配置（默认关），传 true 单次开启",
+    )
 
 
 class Hit(BaseModel):
     source: str    # 这块来自哪个文件
-    score: float   # 余弦相似度 = 1 - 距离，越大越像
+    score: float   # 口径看 score_kind，两者不可混用
     text: str      # 命中块原文 —— 下一步拼 prompt 就靠它
+    score_kind: str = "cosine"
+    # "cosine" = 1 - l2平方距离，范围 [-1,1]。它是余弦的线性变换（= 2·cos − 1），
+    #            不是 cos 本身 —— 完全无关时得 -1，正交时得 0，完全相同时得 1。
+    # "rerank" = cross-encoder 的 Sigmoid 概率，范围 [0,1]，越大越像。
+    # 两个都是"越大越像"，但量纲和区间都不同，不标注就分不清；
+    # 调用方必须看这个字段再解释 score，不能拿两个分支的数直接比大小。
 
 
 class QueryOut(BaseModel):
     query: str
     hits: list[Hit]
+
+
+def _to_hits(raw: dict) -> list[dict]:
+    """Chroma 查询结果 → Hit 字典列表。
+
+    四个数组必须同序 zip：rag_store 里 rerank 会把它们按同一个 order 一起重排，
+    这里照旧 zip 就不会错位。
+    score 的算法（1 - d）不变，但含义随 score_kind 变 —— 所以把 kind 一起带出去，
+    否则调用方拿到 0.76 无法判断这是余弦还是重排概率。
+    """
+    kind = raw.get("score_kind", "cosine")
+    return [
+        Hit(source=m["source"], score=round(1 - d, 4), text=t, score_kind=kind).model_dump()
+        for m, d, t in zip(
+            raw["metadatas"][0], raw["distances"][0], raw["documents"][0]
+        )
+    ]
 
 
 # 注意：这两个都是 def，不是 async def —— 理由见文件顶部注释
@@ -65,15 +92,8 @@ def rag_query(body: QueryIn) -> QueryOut:
         # 这边是跟已存字符串比。
         where = {"source": {"$eq": body.source.replace("/", "\\")}}
 
-    raw = search(body.query, n=body.n, where=where)
-
-    hits = [
-        Hit(source=m["source"], score=round(1 - d, 4), text=t)
-        for m, d, t in zip(
-            raw["metadatas"][0], raw["distances"][0], raw["documents"][0]
-        )
-    ]
-    return QueryOut(query=body.query, hits=hits)
+    raw = search(body.query, n=body.n, where=where, rerank=body.rerank)
+    return QueryOut(query=body.query, hits=_to_hits(raw))
 
 # ⚠️ 故意用 def —— 里面的 search() 是 CPU 阻塞调用（首次 9.7 秒）。
 #    写成 async def 会焊住事件循环，同期所有请求都进不来。
@@ -84,13 +104,8 @@ def rag_query_stream(body: QueryIn):
     if body.source:
         where = {"source": {"$eq": body.source.replace("/", "\\")}}
 
-    raw = search(body.query, n=body.n, where=where)
-    hits = [
-        Hit(source=m["source"], score=round(1 - d, 4), text=t).model_dump()
-        for m, d, t in zip(
-            raw["metadatas"][0], raw["distances"][0], raw["documents"][0]
-        )
-    ]
+    raw = search(body.query, n=body.n, where=where, rerank=body.rerank)
+    hits = _to_hits(raw)
 
     async def _gen():
         context = build_context(hits)

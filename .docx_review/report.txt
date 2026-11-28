@@ -1,0 +1,604 @@
+Normal        | 重 庆 交 通 大 学
+Normal        | 学 生 实 验 报 告
+Normal        | 实验课程名称         数值计算方法B(I)           
+Normal        | 开课实验中心     数学与统计学院实验教学中心     
+Normal        | 开课学院              数学与统计学院            
+Normal        | 专业年级          2024级信息与计算科学1/2班    
+Normal        | 姓    名                   叶梓皓               
+Normal        | 学    号                                        
+Normal        | 任课老师                   李  曼               
+Normal        | 开课时间            2026-2027学年第1学期       
+Normal        | 实验一  线性方程组求解直接解法实现
+Normal        | 一、实验目的：
+Normal        | 通过上机试验，理解并掌握线性方程组求解的高斯列主元消去法、直接三角分解法的原理及意义，并能运用MATLAB/Python编程在计算机上实现各直接求解方法。
+Normal        | 二、实验学时
+Normal        | 4学时
+Normal        | 三、实验内容及要求：
+Normal        | 给定线性方程组
+Normal        | ，
+Normal        | （1）用顺序高斯消元法和列主元高斯消元法解上述方程组，要求给出每一次消元的结果及解向量，对两种方法的求解结果进行对比。
+Normal        | （2）用直接三角分解法（Doolittle分解法）解上述方程组，要求给出对系数矩阵进行分解得到的和，以及解向量。
+Normal        | 四、实验步骤与结果分析
+Normal        | 4.1 算法描述（算法实现步骤）
+Normal        | 设 n 阶线性方程组 Ax=b，其中 A=(a_ij) 为 n 阶非奇异矩阵。直接解法指经过有限步算术运算（不含迭代）求得精确解，运算量约 O(n³)，适合中小规模稠密方程组。本实验实现顺序高斯消元法、列主元高斯消元法与 Doolittle 三角分解法。
+Normal        | 1. 顺序高斯消元法
+Normal        | 消元阶段共 n−1 步。第 k 步用第 k 个方程消去第 k+1 至第 n 个方程中的未知量 x_k，所用乘数与元素更新公式为
+Normal        |   ⟨mik=aik(k)akk(k)，i=k+1,…,n⟩
+Normal        |   ⟨aij(k+1)=aij(k)−mikakj(k)，bi(k+1)=bi(k)−mikbk(k)⟩
+Normal        | 消元完成后系数矩阵化为上三角，自下而上回代求解：
+Normal        |   ⟨xi=bi(n)−j=i+1naij(n)xjaii(n)，i=n,…,1⟩
+Normal        | 2. 列主元高斯消元法
+Normal        | 与顺序消元的唯一区别在于：第 k 步消元之前，先在当前列的第 k 至第 n 个元素中选出绝对值最大者作为主元，把它所在的行与第 k 行交换，然后再按上式消元。
+Normal        |   ⟨apk=k≤i≤naik，交换第k行与第p行⟩
+Normal        | 如此可保证所有乘数满足 |m_ik|≤1，避免乘数过大把舍入误差放大。
+Normal        | 3. Doolittle 三角分解法
+Normal        | 将系数矩阵分解为单位下三角矩阵 L 与上三角矩阵 U 的乘积，即 A=LU，其中 L 的主对角元素全为 1。按行交替计算 U 的第 k 行与 L 的第 k 列：
+Normal        |   ⟨ukj=akj−r=1k−1lkrurj，j=k,…,n⟩
+Normal        |   ⟨lik=aik−r=1k−1lirurkukk，i=k+1,…,n⟩
+Normal        | 分解完成后，原方程组 Ax=b 等价于 Ly=b 与 Ux=y 两个三角形方程组，依次前代、回代即可：
+Normal        |   ⟨yi=bi−r=1i−1liryr；xi=yi−j=i+1nuijxjuii⟩
+Normal        | 本实验所给系数矩阵有一个关键特征：第 2 行与第 1 行几乎成比例。由于 a21/a11=−0.3，第 1 步消元后 a22 变为 2.099999−(−0.3)×(−7)=2.099999−2.1=−1×10⁻⁶，恰好是一个极小主元。这使第 2 步的乘数达到 10⁶ 量级，是检验“选主元是否必要”的典型算例，下面 4.3 节将用实测数据说明其后果。
+Normal        | 4.2 源程序
+Normal        | 程序用 Python 3 与 NumPy 实现，直接按 4.1 的公式编写，未调用任何现成求解器（仅用 NumPy 做数组运算），三种算法的消元过程均逐步打印。
+Normal        | import numpy as np
+Normal        | A = np.array([[10.0, -7.0, 0.0, 1.0],
+Normal        |               [-3.0, 2.099999, 6.0, 2.0],
+Normal        |               [5.0, -1.0, 5.0, -1.0],
+Normal        |               [2.0, 1.0, 0.0, 2.0]])
+Normal        | b = np.array([8.0, 5.900001, 5.0, 1.0])
+Normal        | np.set_printoptions(precision=8, suppress=True, linewidth=200)
+Normal        | def back_sub(U, y):
+Normal        |     """上三角回代"""
+Normal        |     n = len(y)
+Normal        |     x = np.zeros(n)
+Normal        |     for i in range(n - 1, -1, -1):
+Normal        |         x[i] = (y[i] - U[i, i + 1:] @ x[i + 1:]) / U[i, i]
+Normal        |     return x
+Normal        | def gauss_sequential(A, b):
+Normal        |     """顺序高斯消元：不选主元"""
+Normal        |     A, b = A.astype(float).copy(), b.astype(float).copy()
+Normal        |     n = len(b)
+Normal        |     for k in range(n - 1):
+Normal        |         for i in range(k + 1, n):
+Normal        |             m = A[i, k] / A[k, k]          # 乘数
+Normal        |             A[i, k:] -= m * A[k, k:]       # 行更新
+Normal        |             b[i] -= m * b[k]
+Normal        |         print(f"--- 第 {k + 1} 步消元后 ---")
+Normal        |         print(np.c_[A, b])
+Normal        |     return back_sub(A, b)
+Normal        | def gauss_partial_pivot(A, b):
+Normal        |     """列主元高斯消元：每列选绝对值最大者换行"""
+Normal        |     A, b = A.astype(float).copy(), b.astype(float).copy()
+Normal        |     n = len(b)
+Normal        |     for k in range(n - 1):
+Normal        |         p = k + int(np.argmax(np.abs(A[k:, k])))   # 选主元
+Normal        |         if p != k:
+Normal        |             A[[k, p], :] = A[[p, k], :]
+Normal        |             b[[k, p]] = b[[p, k]]
+Normal        |         for i in range(k + 1, n):
+Normal        |             m = A[i, k] / A[k, k]
+Normal        |             A[i, k:] -= m * A[k, k:]
+Normal        |             b[i] -= m * b[k]
+Normal        |         print(f"--- 第 {k + 1} 步：主元取第 {p + 1} 行，值 {A[k, k]:.6g} ---")
+Normal        |         print(np.c_[A, b])
+Normal        |     return back_sub(A, b)
+Normal        | def doolittle(A):
+Normal        |     """Doolittle 分解 A = L*U，L 为单位下三角"""
+Normal        |     n = A.shape[0]
+Normal        |     L, U = np.eye(n), np.zeros((n, n))
+Normal        |     for k in range(n):
+Normal        |         U[k, k:] = A[k, k:] - L[k, :k] @ U[:k, k:]
+Normal        |         for i in range(k + 1, n):
+Normal        |             L[i, k] = (A[i, k] - L[i, :k] @ U[:k, k]) / U[k, k]
+Normal        |     return L, U
+Normal        | def forward_sub(L, b):
+Normal        |     n = len(b)
+Normal        |     y = np.zeros(n)
+Normal        |     for i in range(n):
+Normal        |         y[i] = b[i] - L[i, :i] @ y[:i]
+Normal        |     return y
+Normal        | print("=== 顺序高斯消元 ===")
+Normal        | x1 = gauss_sequential(A, b)
+Normal        | print("解 x =", x1, " 残差 =", np.linalg.norm(A @ x1 - b, np.inf))
+Normal        | print("\n=== 列主元高斯消元 ===")
+Normal        | x2 = gauss_partial_pivot(A, b)
+Normal        | print("解 x =", x2, " 残差 =", np.linalg.norm(A @ x2 - b, np.inf))
+Normal        | print("\n=== Doolittle 分解 ===")
+Normal        | L, U = doolittle(A)
+Normal        | print("L =\n", L, "\nU =\n", U)
+Normal        | print("LU - A 的无穷范数 =", np.linalg.norm(L @ U - A, np.inf))
+Normal        | y = forward_sub(L, b)
+Normal        | x3 = back_sub(U, y)
+Normal        | print("y =", y)
+Normal        | print("解 x =", x3)
+Normal        | print("两种直接消元解之差 =", np.linalg.norm(x1 - x2, np.inf))
+Normal        | 4.3 实验结果分析
+Normal        | 程序运行后得到三个算法每一步的消元结果。为便于横向比较，把顺序消元的四个状态（初始、第 1、2、3 步）并列于表 1-1，其中最后一列为右端项。
+Normal        | 表 1-1　顺序高斯消元各步结果（增广矩阵）
+[TABLE start] rows=17 cols=7
+  R0: 步骤 | 行 | x₁ | x₂ | x₃ | x₄ | 右端项
+  R1: 初始 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R2: 初始 | 第2行 | -3 | 2.099999 | 6 | 2 | 5.900001
+  R3: 初始 | 第3行 | 5 | -1 | 5 | -1 | 5
+  R4: 初始 | 第4行 | 2 | 1 | 0 | 2 | 1
+  R5: 第 1 步 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R6: 第 1 步 | 第2行 | 0 | -1.0000e-06 | 6 | 2.3 | 8.300001
+  R7: 第 1 步 | 第3行 | 0 | 2.5 | 5 | -1.5 | 1
+  R8: 第 1 步 | 第4行 | 0 | 2.4 | 0 | 1.8 | -0.6
+  R9: 第 2 步 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R10: 第 2 步 | 第2行 | 0 | -1.0000e-06 | 6 | 2.3 | 8.300001
+  R11: 第 2 步 | 第3行 | 0 | 0 | 1.5000e+07 | 5.7500e+06 | 2.0750e+07
+  R12: 第 2 步 | 第4行 | 0 | 0 | 1.4400e+07 | 5.5200e+06 | 1.9920e+07
+  R13: 第 3 步 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R14: 第 3 步 | 第2行 | 0 | -1.0000e-06 | 6 | 2.3 | 8.300001
+  R15: 第 3 步 | 第3行 | 0 | 0 | 1.5000e+07 | 5.7500e+06 | 2.0750e+07
+  R16: 第 3 步 | 第4行 | 0 | 0 | 0 | 5.079999 | 5.079999
+[TABLE end]
+Normal        | 注：第 2 步的主元 −1×10⁻⁶ 极小，乘数达 −2.5×10⁶，第 3、4 行元素被放大到 10⁷ 量级。
+Normal        | 从表 1-1 可以清楚看到误差是怎样被放大的。第 1 步消元时主元为 10，三个乘数分别是 −0.3、0.5、0.2，都很正常；但第 1 步结束后 a₂₂ 已变成 −1×10⁻⁶，第 2 步却仍拿它作除数，得到的乘数为 −2499999.999651 与 −2399999.999665。这两个巨大的乘数把第 3、4 行的元素从个位数量级直接抬到 1.5×10⁷，原始数据只有 7 位有效数字，中间结果的舍入误差因此被放大约 10⁶ 倍。
+Normal        | 表 1-2　列主元高斯消元各步结果（增广矩阵）
+[TABLE start] rows=17 cols=7
+  R0: 步骤 | 行 | x₁ | x₂ | x₃ | x₄ | 右端项
+  R1: 初始 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R2: 初始 | 第2行 | -3 | 2.099999 | 6 | 2 | 5.900001
+  R3: 初始 | 第3行 | 5 | -1 | 5 | -1 | 5
+  R4: 初始 | 第4行 | 2 | 1 | 0 | 2 | 1
+  R5: 第 1 步 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R6: 第 1 步 | 第2行 | 0 | -1.0000e-06 | 6 | 2.3 | 8.300001
+  R7: 第 1 步 | 第3行 | 0 | 2.5 | 5 | -1.5 | 1
+  R8: 第 1 步 | 第4行 | 0 | 2.4 | 0 | 1.8 | -0.6
+  R9: 第 2 步 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R10: 第 2 步 | 第2行 | 0 | 2.5 | 5 | -1.5 | 1
+  R11: 第 2 步 | 第3行 | 0 | 0 | 6.000002 | 2.299999 | 8.300001
+  R12: 第 2 步 | 第4行 | 0 | 0 | -4.8 | 3.24 | -1.56
+  R13: 第 3 步 | 第1行 | 10 | -7 | 0 | 1 | 8
+  R14: 第 3 步 | 第2行 | 0 | 2.5 | 5 | -1.5 | 1
+  R15: 第 3 步 | 第3行 | 0 | 0 | 6.000002 | 2.299999 | 8.300001
+  R16: 第 3 步 | 第4行 | 0 | 0 | 0 | 5.079999 | 5.079999
+[TABLE end]
+Normal        | 注：第 1 步 |10| 最大，不换行；第 2 步在第 2～4 行第 2 列中选 |2.5| 最大，与第 2 行交换后主元升为 2.5。
+Normal        | 列主元的对比非常直观：第 1 步各列中 |10| 最大，无需换行，结果与顺序消元完全相同；第 2 步在第 2 至第 4 行的第 2 列元素中选出绝对值最大的 2.5（第 3 行），把它换到第 2 行，主元由 −1×10⁻⁶ 变成 2.5，乘数随之降为 0.96 量级，中间结果始终停留在 10¹ 以内。第 3 步同理，主元为 6.000002。整个过程没有任何数量级的放大。
+Normal        | 表 1-3　两种消元法与 LU 分解所得解及残差对比
+[TABLE start] rows=4 cols=6
+  R0: 方法 | x₁ | x₂ | x₃ | x₄ | ‖Ax−b‖∞
+  R1: 顺序高斯消元 | 0 | −1 | 1 | 1 | 2.46×10⁻⁹
+  R2: 列主元高斯消元 | 0 | −1 | 1 | 1 | 8.88×10⁻¹⁶
+  R3: Doolittle 分解 | 0 | −1 | 1 | 1 | 2.46×10⁻⁹
+[TABLE end]
+Normal        | 注：残差按 ‖Ax−b‖∞ 计算，参考解由 np.linalg.solve 求得，与本表三法一致。
+Normal        | 三种方法给出的解在 6 位小数上完全一致，都是 x=(0,−1,1,1)，与 NumPy 的参考解相同。但残差相差 7 个数量级：列主元为 8.88×10⁻¹⁶，已经达到双精度的舍入水平；顺序消元为 2.46×10⁻⁹，损失了约 7 位有效数字。这说明小主元并不必然导致结果完全错误——双精度有约 16 位有效数字，即使被放大 10⁶ 倍仍能“救回来”——但它把可用精度消耗掉了大半。若改用单精度（7 位有效数字），同样的放大足以让结果彻底失真。
+Normal        | 表 1-4　Doolittle 分解得到的 L 与 U
+[TABLE start] rows=5 cols=5
+  R0: L | 第1列 | 第2列 | 第3列 | 第4列
+  R1: 第1行 | 1 | 0 | 0 | 0
+  R2: 第2行 | -0.3 | 1 | 0 | 0
+  R3: 第3行 | 0.5 | -2.5000e+06 | 1 | 0
+  R4: 第4行 | 0.2 | -2.4000e+06 | 0.96 | 1
+[TABLE end]
+[TABLE start] rows=5 cols=5
+  R0: U | 第1列 | 第2列 | 第3列 | 第4列
+  R1: 第1行 | 10 | -7 | 0 | 1
+  R2: 第2行 | 0 | -1.0000e-06 | 6 | 2.3
+  R3: 第3行 | 0 | 0 | 1.5000e+07 | 5.7500e+06
+  R4: 第4行 | 0 | 0 | 0 | 5.079999
+[TABLE end]
+Normal        | 注：L 与 U 的乘积与 A 的差为 0，分解正确。
+Normal        | 表 1-4 暴露了 LU 分解的同一个隐患：Doolittle 分解不选主元，其计算过程与顺序消元完全等价，因此 L 的第 3、4 行出现了 −2.5×10⁶ 量级的元素。前代解 y 时，y₃ 被放大到 2.08×10⁷，虽然最终回代仍得到正确答案，但中间量已经严重失真。工程实现中应使用列主元 LU 分解（PA=LU），把主元交换记录在置换矩阵 P 中，才能保证 L 的元素有界。
+Normal        | 综合来看，三者的差异不在“能不能算对”，而在“精度剩多少”：
+Normal        | 表 1-5　三种直接解法的稳定性对比
+[TABLE start] rows=4 cols=6
+  R0: 方法 | 是否选主元 | 最小主元 | 最大乘数 | 残差 | 评价
+  R1: 顺序高斯消元 | 否 | −1.0×10⁻⁶ | −2.5×10⁶ | 2.46×10⁻⁹ | 精度损失约 7 位
+  R2: 列主元高斯消元 | 是 | 2.5 | 0.96 | 8.88×10⁻¹⁶ | 达到机器精度
+  R3: Doolittle 分解 | 否 | −1.0×10⁻⁶ | −2.5×10⁶ | 2.46×10⁻⁹ | 同顺序消元
+[TABLE end]
+Normal        | 因此结论是：当系数矩阵存在小主元或接近奇异时，必须选主元。列主元消元只增加了一次比较与一次换行，代价是 O(n) 的，却把乘数限制在 1 以内，是数值稳定的前提。本题正是用 2.099999 这个“差一点点”的数，人为构造了一个不可靠的主元，用来检验算法是否具备主元选择机制。
+Normal        | 五、心得体会
+Normal        | 这次实验最直接的感受是：算法“算得出答案”和“算得准”是两件不同的事。顺序消元跑出来的解是 (0,−1,1,1)，看上去和标准答案一模一样，如果不看残差，我大概会认为程序完全正确。直到把 ‖Ax−b‖∞ 打印出来，看到 2.46×10⁻⁹ 与 8.88×10⁻¹⁶ 差了七个数量级，才意识到中间过程已经出过问题。
+Normal        | 第二个收获是理解了“乘数”这个量的意义。以前记消元公式只记住 a_ij 减 m 乘 a_kj，没想过 m 的大小意味着什么。这次手动算出 −2.5×10⁶ 这个乘数，再看表 1-1 里第 3、4 行元素从 5、1.8 变成 1.5×10⁷，误差放大这件事第一次变得具体：一个本来只有 7 位有效数字的输入，被乘以 250 万倍，多出来的位数全是噪声。
+Normal        | 第三个体会关于实现细节。Doolittle 分解写完后我原以为它和列主元是两条独立的路，结果 L 矩阵里同样出现了 −2.5×10⁶，说明只要不选主元，无论怎么组织计算，小主元带来的病态都会以某种形式冒出来。这一点在课本上是分开讲的，自己算一遍才知道它们同源。
+Normal        | 如果继续改进，我会给 Doolittle 加上列主元，实现 PA=LU。另外这次只用了双精度、4 阶矩阵，误差还不算夸张；如果换成单精度或 10 阶 Hilbert 矩阵，应该能看到顺序消元彻底失败的样子，那会更直观地说明选主元不是可选项，而是必需项。
+Normal        | 实验二  线性方程组求解迭代解法实现
+Normal        | 一、实验目的：
+Normal        | 通过上机试验，理解并掌握线性方程组求解的雅可比迭代法、高斯-赛德尔迭代法、超松弛迭代法的原理及意义，并能运用MATLAB/Python编程在计算机上实现各迭代求解方法。
+Normal        | 二、实验学时
+Normal        | 4学时
+Normal        | 三、实验内容及要求：
+Normal        | 给定线性方程组
+Normal        | ，
+Normal        | （1）用雅可比迭代法解上述方程组，要求当时迭代终止，给出每一次迭代的结果及最终的解向量。
+Normal        | （2）用高斯-赛德尔迭代法解上述方程组，要求当时迭代终止，给出每一次迭代的结果及最终的解向量。
+Normal        | （3）用超松弛迭代法（w = 1.25）解上述方程组，要求当时迭代终止，给出每一次迭代的结果及最终的解向量。
+Normal        | （4）对比分析三种迭代法求解线性方程组的效果。
+Normal        | 四、实验步骤与结果分析
+Normal        | 4.1 算法描述（算法实现步骤）
+Normal        | 迭代法与直接法不同：它从一个初始向量出发，按固定格式反复修正，使近似解逐步逼近真解。设 A 非奇异，把 A 分裂为 A=D−L−U，其中 D 为对角部分，−L、−U 分别为严格下、上三角部分，则 Ax=b 可写成 (D−L−U)x=b，由此导出三种迭代格式。
+Normal        | 1. 雅可比（Jacobi）迭代法
+Normal        | 把对角部分留在左边，其余移到右边，并在右端用第 k 次的值，得
+Normal        |   ⟨x(k+1)=D−1L+Ux(k)+D−1b⟩
+Normal        | 按分量写出，每个未知量的新值只用到上一轮的全部旧值：
+Normal        |   ⟨xi(k+1)=bi−j≠iaijxj(k)aii，i=1,…,n⟩
+Normal        | 2. 高斯-赛德尔（Gauss-Seidel）迭代法
+Normal        | 注意到计算 x_i 时，x_1,…,x_{i−1} 的新值已经算出，立即使用它们通常能加快收敛，于是格式改为
+Normal        |   ⟨xi(k+1)=bi−j=1i−1aijxj(k+1)−j=i+1naijxj(k)aii⟩
+Normal        | 3. 超松弛（SOR）迭代法
+Normal        | 在赛德尔迭代的基础上，把新值看作“修正方向”，用松弛因子 ω 控制步长。ω=1 时退化为赛德尔迭代；1<ω<2 称为超松弛，用于加速收敛：
+Normal        |   ⟨xi(k+1)=1−ωxi(k)+ωx̃i(k+1)⟩
+Normal        | 其中 x̃_i^(k+1) 为按赛德尔格式算出的值，本题取 ω=1.25。三种方法统一的终止条件是
+Normal        |   ⟨xk(+1)−xk(k)∞<1×10−3⟩
+Normal        | 即相邻两次迭代向量的最大分量差小于 10⁻³ 时停止。由于三种方法都以零向量为初值，第 1 次迭代的结果只依赖 b 与 A，便于横向比较。
+Normal        | 4.2 源程序
+Normal        | 三个函数共用同一个骨架：外层循环控制迭代次数，内层按分量更新。差别仅在于内层取用的是旧向量还是已经更新的分量。
+Normal        | import numpy as np
+Normal        | A = np.array([[5.0, 2.0, 1.0],
+Normal        |               [-1.0, 4.0, 2.0],
+Normal        |               [2.0, -3.0, 10.0]])
+Normal        | b = np.array([-12.0, 20.0, 3.0])
+Normal        | TOL, MAXIT = 1e-3, 200
+Normal        | def jacobi(A, b, tol=TOL):
+Normal        |     """Jacobi：全部用旧值更新"""
+Normal        |     n = len(b)
+Normal        |     x = np.zeros(n)
+Normal        |     hist = [x.copy()]
+Normal        |     for k in range(1, MAXIT + 1):
+Normal        |         xn = np.zeros(n)                       # 新向量单独存放
+Normal        |         for i in range(n):
+Normal        |             s = sum(A[i, j] * x[j] for j in range(n) if j != i)
+Normal        |             xn[i] = (b[i] - s) / A[i, i]
+Normal        |         err = np.max(np.abs(xn - x))
+Normal        |         hist.append(xn.copy())
+Normal        |         print(f"k={k:2d}  x=({xn[0]: .8f}, {xn[1]: .8f}, {xn[2]: .8f})  ||dx||={err:.3e}")
+Normal        |         if err < tol:
+Normal        |             return xn, hist, k
+Normal        |         x = xn
+Normal        |     return x, hist, MAXIT
+Normal        | def gauss_seidel(A, b, tol=TOL):
+Normal        |     """Gauss-Seidel：就地更新，立即使用新分量"""
+Normal        |     n = len(b)
+Normal        |     x = np.zeros(n)
+Normal        |     hist = [x.copy()]
+Normal        |     for k in range(1, MAXIT + 1):
+Normal        |         x_old = x.copy()
+Normal        |         for i in range(n):
+Normal        |             s = sum(A[i, j] * x[j] for j in range(n) if j != i)
+Normal        |             x[i] = (b[i] - s) / A[i, i]
+Normal        |         err = np.max(np.abs(x - x_old))
+Normal        |         hist.append(x.copy())
+Normal        |         print(f"k={k:2d}  x=({x[0]: .8f}, {x[1]: .8f}, {x[2]: .8f})  ||dx||={err:.3e}")
+Normal        |         if err < tol:
+Normal        |             return x, hist, k
+Normal        |     return x, hist, MAXIT
+Normal        | def sor(A, b, w=1.25, tol=TOL):
+Normal        |     """SOR：在赛德尔新值上加松弛"""
+Normal        |     n = len(b)
+Normal        |     x = np.zeros(n)
+Normal        |     hist = [x.copy()]
+Normal        |     for k in range(1, MAXIT + 1):
+Normal        |         x_old = x.copy()
+Normal        |         for i in range(n):
+Normal        |             s = sum(A[i, j] * x[j] for j in range(n) if j != i)
+Normal        |             gs = (b[i] - s) / A[i, i]
+Normal        |             x[i] = (1 - w) * x_old[i] + w * gs
+Normal        |         err = np.max(np.abs(x - x_old))
+Normal        |         hist.append(x.copy())
+Normal        |         print(f"k={k:2d}  x=({x[0]: .8f}, {x[1]: .8f}, {x[2]: .8f})  ||dx||={err:.3e}")
+Normal        |         if err < tol:
+Normal        |             return x, hist, k
+Normal        |     return x, hist, MAXIT
+Normal        | print("=== Jacobi ===")
+Normal        | xj, hj, kj = jacobi(A, b)
+Normal        | print("=== Gauss-Seidel ===")
+Normal        | xg, hg, kg = gauss_seidel(A, b)
+Normal        | print("=== SOR (w=1.25) ===")
+Normal        | xs, hs, ks = sor(A, b)
+Normal        | print("=== 精确解 ===", np.linalg.solve(A, b))
+Normal        | print(f"迭代次数: Jacobi {kj}, G-S {kg}, SOR {ks}")
+Normal        | 4.3 实验结果分析
+Normal        | 所给系数矩阵是严格对角占优的：第 1 行 5>2+1，第 2 行 4>1+2，第 3 行 10>2+3，因此三种迭代格式对任意初值都收敛，这从后面的实测数据可以得到印证。三种方法的逐步迭代结果分别列于表 2-1 至表 2-3。
+Normal        | 表 2-1　雅可比迭代的逐步结果
+[TABLE start] rows=16 cols=5
+  R0: k | x₁ | x₂ | x₃ | ‖x⁽ᵏ⁾−x⁽ᵏ⁻¹⁾‖∞
+  R1: 0 | 0 | 0 | 0 | —
+  R2: 1 | -2.4 | 5 | 0.3 | 5.000e+00
+  R3: 2 | -4.46 | 4.25 | 2.28 | 2.060e+00
+  R4: 3 | -4.556 | 2.745 | 2.467 | 1.505e+00
+  R5: 4 | -3.9914 | 2.6275 | 2.0347 | 5.646e-01
+  R6: 5 | -3.85794 | 2.9848 | 1.88653 | 3.573e-01
+  R7: 6 | -3.971226 | 3.09225 | 1.967028 | 1.133e-01
+  R8: 7 | -4.0303056 | 3.0236795 | 2.0219202 | 6.857e-02
+  R9: 8 | -4.01385584 | 2.9814635 | 2.01316497 | 4.222e-02
+  R10: 9 | -3.99521839 | 2.98995356 | 1.99721022 | 1.864e-02
+  R11: 10 | -3.99542347 | 3.00259029 | 1.99602975 | 1.264e-02
+  R12: 11 | -4.00024207 | 3.00312926 | 1.99986178 | 4.819e-03
+  R13: 12 | -4.00122406 | 3.00000859 | 2.00098719 | 3.121e-03
+  R14: 13 | -4.00020088 | 2.99920039 | 2.00024739 | 1.023e-03
+  R15: 14 | -3.99972963 | 2.99982609 | 1.99980029 | 6.257e-04
+[TABLE end]
+Normal        | 注：共迭代 14 次，第 14 次的 ‖Δx‖∞=6.26×10⁻⁴<10⁻³，满足终止条件。
+Normal        | 表 2-2　高斯-赛德尔迭代的逐步结果
+[TABLE start] rows=9 cols=5
+  R0: k | x₁ | x₂ | x₃ | ‖x⁽ᵏ⁾−x⁽ᵏ⁻¹⁾‖∞
+  R1: 0 | 0 | 0 | 0 | —
+  R2: 1 | -2.4 | 4.4 | 2.1 | 4.400e+00
+  R3: 2 | -4.58 | 2.805 | 2.0575 | 2.180e+00
+  R4: 3 | -3.9335 | 2.987875 | 1.9830625 | 6.465e-01
+  R5: 4 | -3.9917625 | 3.01052812 | 2.00151094 | 5.826e-02
+  R6: 5 | -4.00451344 | 2.99811617 | 2.00033754 | 1.275e-02
+  R7: 6 | -3.99931398 | 3.00000274 | 1.99986362 | 5.199e-03
+  R8: 7 | -3.99997382 | 3.00007474 | 2.00001718 | 6.598e-04
+[TABLE end]
+Normal        | 注：共迭代 7 次，第 7 次的 ‖Δx‖∞=6.60×10⁻⁴<10⁻³，迭代次数恰为雅可比的一半。
+Normal        | 表 2-3　超松弛迭代（ω=1.25）的逐步结果
+[TABLE start] rows=17 cols=5
+  R0: k | x₁ | x₂ | x₃ | ‖x⁽ᵏ⁾−x⁽ᵏ⁻¹⁾‖∞
+  R1: 0 | 0 | 0 | 0 | —
+  R2: 1 | -3 | 5.3125 | 3.1171875 | 5.312e+00
+  R3: 2 | -5.68554688 | 1.19689941 | 1.46592712 | 4.116e+00
+  R4: 3 | -2.54354477 | 4.23971295 | 2.23429677 | 3.142e+00
+  R5: 4 | -5.04254448 | 2.21784113 | 1.90875235 | 2.499e+00
+  R6: 5 | -3.32547253 | 3.46335933 | 2.02793979 | 1.717e+00
+  R7: 6 | -4.40729648 | 2.73941765 | 1.99712079 | 1.082e+00
+  R8: 7 | -3.7671649 | 3.13970606 | 1.9949008 | 6.401e-01
+  R9: 8 | -4.12678701 | 2.92863954 | 2.00621138 | 3.596e-01
+  R10: 9 | -3.93417586 | 3.03452804 | 1.99493914 | 1.926e-01
+  R11: 10 | -4.03245484 | 2.98438889 | 2.00352476 | 9.828e-02
+  R12: 11 | -3.98496192 | 3.0063992 | 1.99775899 | 4.749e-02
+  R13: 12 | -4.00639887 | 2.99780118 | 2.00133541 | 2.144e-02
+  R14: 13 | -3.99763473 | 3.00045422 | 1.99924516 | 8.764e-03
+  R15: 14 | -4.00062972 | 3.00016143 | 2.00040668 | 2.995e-03
+  R16: 15 | -4.00002496 | 2.99969767 | 1.9997912 | 6.155e-04
+[TABLE end]
+Normal        | 注：共迭代 15 次，第 15 次的 ‖Δx‖∞=6.16×10⁻⁴<10⁻³。
+Normal        | 把三张表的收敛速度放在一起对比，差异很明显：雅可比需要 14 次，赛德尔只需 7 次，恰好减半；而 ω=1.25 的超松弛反而用了 15 次，比不做松弛还慢。这个结果与“超松弛应当加速”的直觉相反，值得单独分析。
+Normal        | 表 2-4　三种迭代法的收敛情况对比
+[TABLE start] rows=5 cols=6
+  R0: 方法 | 迭代次数 | x₁ | x₂ | x₃ | ‖x⁽ᵏ⁾−x*‖∞
+  R1: 雅可比 | 14 | -3.99973 | 2.999826 | 1.9998 | 2.70×10⁻⁴
+  R2: 高斯-赛德尔 | 7 | -3.999974 | 3.000075 | 2.000017 | 7.47×10⁻⁵
+  R3: 超松弛 ω=1.25 | 15 | -4.000025 | 2.999698 | 1.999791 | 3.02×10⁻⁴
+  R4: 精确解 | — | −4 | 3 | 2 | —
+[TABLE end]
+Normal        | 注：x* 由 np.linalg.solve 求得；迭代次数按 ‖x⁽ᵏ⁾−x⁽ᵏ⁻¹⁾‖∞<10⁻³ 计。
+Normal        | 赛德尔比雅可比快一倍，原因是它每算出一个新分量就立即投入使用，相当于在同一轮里沿着坐标方向连走了好几步，信息传递更快。理论上对这类三对角、对角占优矩阵，赛德尔迭代矩阵的谱半径约为雅可比的平方，本题雅可比的谱半径 ρ(B_J)=0.506，平方后约 0.256，收敛速度大致翻倍，与实测的 14 次对 7 次吻合。
+Normal        | 超松弛反而变慢，问题出在 ω 的取值上。经典的“最优松弛因子”公式 ω_opt=2/(1+√(1−ρ²)) 只对对称正定矩阵成立，而本题的 A 并不对称（a₁₂=2 但 a₂₁=−1），该公式失效。为了看清这一点，我把 ω 从 1.0 扫到 1.5，重新跑了一遍：
+Normal        | 表 2-5　不同松弛因子 ω 下的迭代次数（其余条件不变）
+[TABLE start] rows=2 cols=11
+  R0: ω | 1.00 | 1.05 | 1.10 | 1.15 | 1.20 | 1.25 | 1.30 | 1.35 | 1.40 | 1.50
+  R1: 迭代次数 | 7 | 9 | 10 | 11 | 13 | 15 | 21 | 34 | 73 | 发散
+[TABLE end]
+Normal        | 注：“发散”指 400 次迭代内 ‖Δx‖∞ 未降到 10⁻³，且数值持续增大（ω=1.5 时已达 10²¹ 量级）。
+Normal        | 表 2-5 显示，ω 在本例中只要大于 1 就变慢，ω=1.5 时直接发散。这说明 ω>1 并不天然加速：超松弛的前提是赛德尔迭代“步子迈得太小”，而本题赛德尔本来就已经很快，再放大步长只会来回震荡。更深一层的原因是 A 非对称正定，SOR 的收敛区间不再是 (0,2)，实际可用的 ω 区间很窄。
+Normal        | 还有一点必须指出：三种方法用的终止判据 ‖x⁽ᵏ⁾−x⁽ᵏ⁻¹⁾‖∞<10⁻³ 本身依赖 ω。ω 越大，每一步的修正量被放大得越多，这个差值就更难降到阈值以下，因此迭代次数并不完全等价于精度。若改用真实误差 ‖x⁽ᵏ⁾−x*‖∞ 衡量，三者分别在第 13、6、14 次达到 10⁻³，排序不变，但差距缩小。做算法比较时，判据本身也要交代清楚。
+Normal        | 五、心得体会
+Normal        | 这次实验让我第一次直观看到“同一道题、不同迭代格式，代价可以差一倍”。雅可比 14 次、赛德尔 7 次，代码上只差一行——新算出的分量是存起来下一轮用，还是立刻用掉。就这一个改动，信息传播速度就不一样了。
+Normal        | 更意外的是超松弛。按课本说法，ω 取 1 到 2 之间应当加速，我原本以为 1.25 会明显优于赛德尔，结果它用了 15 次，比不松弛还慢。扫了一遍 ω 才发现，本例中 ω 一超过 1 就开始变慢，1.5 直接发散。回头查书才注意到那句被忽略的前提——“适用于对称正定矩阵”，而本题的 A 并不对称。这个坑提醒我，公式的适用条件不是废话，是要逐条核对的。
+Normal        | 第三个收获关于终止判据。一开始我只比较“迭代次数”，后来发现 ‖Δx‖∞ 这个量本身会随 ω 放大，用它当尺子去量不同方法并不公平。补算了真实误差之后，结论虽然没变，但数字的意义清楚多了。评价一个算法，得先说清楚用的是什么尺子。
+Normal        | 后续想做的事情有两件：一是用谱半径直接算出三种迭代矩阵的收敛因子，和实测次数对照；二是把 A 换成非对角占优的矩阵，看看三种方法在什么条件下会发散，那样对“收敛性”的理解会更完整。
+Body Text Indent| 实验三  拉格朗日插值、牛顿插值实现
+Normal        | 一、实验目的：
+Normal        | 通过上机试验，理解并掌握拉格朗日插值、牛顿插值公式的意义及构造，并能运用MATLAB/Python编程在计算机上实现各插值算法。
+Normal        | 二、实验学时
+Normal        | 4学时
+Normal        | 三、实验内容及要求：
+Normal        | 已知函数在各点的取值如下表所示：
+[TABLE start] rows=2 cols=6
+  R0:  | 0.2 | 0.4 | 0.6 | 0.8 | 1.0
+  R1:  | 0.98 | 0.92 | 0.81 | 0.64 | 0.38
+[TABLE end]
+Normal        | （1）试用4次拉格朗日插值多项式对数据进行插值，并画图给出在，时的图形。
+Normal        | （2）试用4次牛顿插值多项式对数据进行插值，并画图给出在，时的图形。
+Normal        | 四、实验步骤与结果分析
+列表段落1         | 4.1 算法描述（算法实现步骤）
+Normal        | 插值问题：给定 n+1 个互异节点 (x_i, y_i)（i=0,1,…,n），求一个次数不超过 n 的多项式 P_n(x)，使 P_n(x_i)=y_i 对全部节点成立。这样的多项式存在且唯一，拉格朗日形式与牛顿形式只是它的两种写法。
+Normal        | 1. 拉格朗日插值
+Normal        | 先构造 n+1 个基函数，每个基函数在自己对应的节点上取 1、在其余节点上取 0：
+Normal        |   ⟨li(x)=j=0j≠ix−xjj=0j≠ixi−xj，i=0,…,n⟩
+Normal        | 再以 y_i 为权把它们线性组合，即得插值多项式
+Normal        |   ⟨Ln(x)=i=0nyili(x)⟩
+Normal        | 拉格朗日形式的优点是公式对称、便于理论分析；缺点是每增加一个节点，全部基函数都要重算，不适合逐点加密。
+Normal        | 2. 牛顿插值
+Normal        | 先定义差商。零阶差商就是函数值，k 阶差商由两个 k−1 阶差商相减再除以节点间距得到：
+Normal        |   ⟨fxi,…,xi+k=fxi+1,…,xi+k−fxi,…,xi+k−1xi+k−xi⟩
+Normal        | 把各阶差商作为系数，按节点逐层累乘，得到牛顿形式：
+Normal        |   ⟨Nn(x)=fx0+fx0,x1x−x0+⋯+fx0,…,xnj=0n−1x−xj⟩
+Normal        | 牛顿形式的系数就是差商表第一行，增加节点时只需在表末补一列，已有的系数全部保留，这正是它比拉格朗日形式更适合逐步加密的原因。两种形式在数学上恒等，展开后系数相同。
+列表段落1         | 4.2 源程序
+Normal        | 程序按公式直接实现：基函数用多项式乘法逐项累乘，差商用双重循环填表，绘图部分按题目要求的 N=10 与 N=20 两组等距点计算函数值。
+Normal        | import numpy as np
+Normal        | import matplotlib.pyplot as plt
+Normal        | X = np.array([0.2, 0.4, 0.6, 0.8, 1.0])
+Normal        | Y = np.array([0.98, 0.92, 0.81, 0.64, 0.38])
+Normal        | def lagrange_coeffs(x, y):
+Normal        |     """返回插值多项式的展开系数（降幂，与 np.polyval 同约定）"""
+Normal        |     n = len(x)
+Normal        |     coef = np.zeros(n)
+Normal        |     for i in range(n):
+Normal        |         li = np.array([1.0])
+Normal        |         for j in range(n):
+Normal        |             if j != i:
+Normal        |                 li = np.polymul(li, np.array([1.0, -x[j]]))   # 乘 (x - x_j)
+Normal        |                 li = li / (x[i] - x[j])
+Normal        |         coef = coef + y[i] * li
+Normal        |     return coef
+Normal        | def lagrange_eval(x, y, t):
+Normal        |     """直接按基函数求值，不展开系数"""
+Normal        |     t = np.atleast_1d(np.asarray(t, dtype=float))
+Normal        |     res = np.zeros_like(t)
+Normal        |     for i in range(len(x)):
+Normal        |         li = np.ones_like(t)
+Normal        |         for j in range(len(x)):
+Normal        |             if j != i:
+Normal        |                 li *= (t - x[j]) / (x[i] - x[j])
+Normal        |         res += y[i] * li
+Normal        |     return res
+Normal        | def divided_diff(x, y):
+Normal        |     """差商表：table[i, k] = f[x_i, ..., x_{i+k}]"""
+Normal        |     n = len(x)
+Normal        |     table = np.zeros((n, n))
+Normal        |     table[:, 0] = y
+Normal        |     for k in range(1, n):
+Normal        |         for i in range(n - k):
+Normal        |             table[i, k] = (table[i + 1, k - 1] - table[i, k - 1]) / (x[i + k] - x[i])
+Normal        |     return table
+Normal        | def newton_eval(x, table, t):
+Normal        |     """按牛顿形式求值：table[0, k] 为各阶差商系数"""
+Normal        |     t = np.atleast_1d(np.asarray(t, dtype=float))
+Normal        |     res = np.zeros_like(t)
+Normal        |     for idx, tt in enumerate(t):
+Normal        |         val = table[0, 0]
+Normal        |         prod = 1.0
+Normal        |         for k in range(1, len(x)):
+Normal        |             prod *= (tt - x[k - 1])
+Normal        |             val += table[0, k] * prod
+Normal        |         res[idx] = val
+Normal        |     return res
+Normal        | coef = lagrange_coeffs(X, Y)
+Normal        | table = divided_diff(X, Y)
+Normal        | print("拉格朗日多项式系数（降幂）:", coef)
+Normal        | print("差商表:\n", table)
+Normal        | print("节点处 L4 值:", np.polyval(coef, X))
+Normal        | print("节点处 N4 值:", newton_eval(X, table, X))
+Normal        | fig, axes = plt.subplots(1, 2, figsize=(7.4, 3.1))
+Normal        | for ax, N in zip(axes, (10, 20)):
+Normal        |     gx = np.array([0.2 + 0.8 / N * i for i in range(N + 1)])
+Normal        |     ax.plot(gx, lagrange_eval(X, Y, gx), "-o", ms=3, lw=1.4, label="L4(x)")
+Normal        |     ax.plot(gx, newton_eval(X, table, gx), "x", ms=4, label="N4(x)")
+Normal        |     ax.plot(X, Y, "s", ms=6, mfc="white", mec="r", label="data")
+Normal        |     ax.set_title(f"N = {N}")
+Normal        |     ax.grid(True, ls=":")
+Normal        |     ax.legend()
+Normal        | plt.tight_layout()
+Normal        | plt.savefig("interp.png", dpi=300)
+列表段落1         | 4.3 实验结果分析
+Normal        | 先看差商表。按公式逐列计算，得到的五阶差商表如表 3-1 所示，第一行即为牛顿插值的系数，对角线上的值依次是 0.98、−0.30、−0.625、−0.208333、−0.520833。
+Normal        | 表 3-1　一阶至四阶差商表
+[TABLE start] rows=6 cols=7
+  R0: i | xᵢ | f(xᵢ) | 一阶差商 | 二阶差商 | 三阶差商 | 四阶差商
+  R1: 0 | 0.2 | 0.98 | -0.3 | -0.625 | -0.208333 | -0.520833
+  R2: 1 | 0.4 | 0.92 | -0.55 | -0.75 | -0.625 | 
+  R3: 2 | 0.6 | 0.81 | -0.85 | -1.125 |  | 
+  R4: 3 | 0.8 | 0.64 | -1.3 |  |  | 
+  R5: 4 | 1 | 0.38 |  |  |  | 
+[TABLE end]
+Normal        | 注：f[xᵢ,…,xᵢ₊ₖ] 位于第 i 行第 k+2 列；第一行（i=0）的五个数即牛顿插值系数。
+Normal        | 由此写出两个插值多项式。拉格朗日形式展开后为
+Normal        |   ⟨L4(x)=−0.520833x4+0.833333x3−1.104167x2+0.191667x+0.98⟩
+Normal        | 牛顿形式则保留了节点结构，读起来更直观：
+Normal        |   ⟨N4(x)=0.98−0.3x−0.2−0.625x−0.2x−0.4⟩
+Normal        |   ⟨−0.208333x−0.2x−0.4x−0.6−0.520833j=03x−xj⟩
+Normal        | 两个式子的最高次项系数都是 −0.520833，这正是“插值多项式唯一”的体现：不管用哪种构造方式，展开后必然是同一个多项式。把 x=0.2、0.4、0.6、0.8、1.0 代入两式，得到的值与原数据完全一致（最大偏差 0.0），说明插值条件严格满足。
+Normal        | 表 3-2　两种插值形式在节点处的取值校验
+[TABLE start] rows=5 cols=6
+  R0: xᵢ | 0.2 | 0.4 | 0.6 | 0.8 | 1.0
+  R1: 已知 f(xᵢ) | 0.98 | 0.92 | 0.81 | 0.64 | 0.38
+  R2: L₄(xᵢ) | 0.98 | 0.92 | 0.81 | 0.64 | 0.38
+  R3: N₄(xᵢ) | 0.98 | 0.92 | 0.81 | 0.64 | 0.38
+  R4: 误差 | 0 | 0 | 0 | 0 | 0
+[TABLE end]
+Normal        | 按题目要求在 x_i=0.2+0.8i/N（i=0,1,…,N）两组等距点上求值并连线，得到图 3-1 与图 3-2。左图为 N=10（11 个取样点），右图为 N=20（21 个取样点），两图中曲线与给定的五个数据点完全重合。
+Normal        |   [IMG#1 image17.png 116328B]
+Normal        | 图 3-1　四次拉格朗日插值多项式 L₄(x) 在 N=10 与 N=20 时的图形
+Normal        |   [IMG#2 image18.png 116639B]
+Normal        | 图 3-2　四次牛顿插值多项式 N₄(x) 在 N=10 与 N=20 时的图形
+Normal        | 比较两图可以发现三点。第一，N=20 的折线比 N=10 更平滑，但这只是取样点更密造成的视觉效果，插值多项式本身并没有变——同一个函数，取样越密，折线越接近真实曲线。第二，两条折线在每个区间内都单调下降，与数据整体递减的趋势一致，没有出现多余的摆动。第三，L₄ 与 N₄ 两图完全重合，说明两种构造方式得到的是同一条曲线。
+Normal        | 本题区间只有 [0.2,1.0]、节点只有 5 个，多项式次数不高，因此没有出现高次插值典型的龙格（Runge）振荡。若把节点加密到 10 个以上且仍用等距节点做整体插值，两端就会出现剧烈摆动，这时应改用分段低次插值或三次样条。这一点在实验四的 5 次拟合中已经能看到苗头——系数达到 10² 量级，端点明显翘起。
+列表段落1         | 五、心得体会
+Normal        | 这次实验最直接的收获是把“插值多项式唯一”从一句话变成了看得见的事实。我先用拉格朗日公式把系数展开，得到 −0.520833x⁴+0.833333x³−1.104167x²+0.191667x+0.98；再用差商表构造牛顿形式，两种写法完全不同，但最高次项系数都是 −0.520833，代入五个节点得到的值也分毫不差。以前觉得这只是课本上的定理，自己算一遍才踏实。
+Normal        | 第二个体会是差商表的用处。手算时觉得逐列相减再相除很繁琐，但写程序时发现它非常适合递推：每加一个节点只在表末补一列，已有的系数一个都不用动。相比之下，拉格朗日基函数每加一个点就要全部重算，这就是为什么实际计算多用牛顿形式。
+Normal        | 第三个是画图时踩的小坑。一开始我把 N=10 和 N=20 的两组点画在同一张图里，结果两条线几乎完全重合，看不出差别；后来才意识到它们本来就是同一个多项式的取样，差别只在于取样密度。图要说明的是“取样越密越接近真实曲线”，而不是“两个不同的插值结果”。
+Normal        | 如果继续做，我想验证龙格现象：把区间改成 [−5,5]，节点增到 11 个等距点，插值函数1/(1+x²)，应该能在两端看到明显的振荡。那会是对“高次插值不可靠”最直观的说明。
+Normal        | 实验四 多项式拟合实现
+List Paragraph| 实验目的：
+Normal        | 通过上机试验，理解并掌握最小二乘法的原理及意义，并能运用MATLAB/Python编程在计算机上实现最小二乘法，对给定的数据进行拟合。
+Normal        | 二、实验学时
+Normal        | 4学时
+Normal        | 三、实验内容及要求：
+Normal        | 假设根据试验观察得到的数据表如下：
+[TABLE start] rows=2 cols=8
+  R0:  | 0.0 | 0.1 | 0.2 | 0.3 | 0.5 | 0.8 | 1.0
+  R1:  | 1.0 | 0.41 | 0.50 | 0.61 | 0.91 | 2.02 | 2.46
+[TABLE end]
+Normal        | （1）分别求3次、4次、5次多项式的拟合曲线，并分别画图给出数据曲线与相应拟合曲线对比图。
+Normal        | （2）对比分析3次、4次、5次多项式曲线拟合的效果。
+Normal        | 四、实验步骤与结果分析
+Normal        | 4.1 算法描述（算法实现步骤）
+Normal        | 与插值不同，拟合不要求曲线穿过每个数据点。当数据本身带有观测误差、或点数远多于待定参数时，强行穿过所有点只会把噪声也一并拟合进来。最小二乘法的原则是：让所有点的偏差平方和最小。
+Normal        | 1. 最小二乘原理
+Normal        | 设用 m 次多项式 p(x)=c₀+c₁x+⋯+c_m x^m 拟合 n+1 个数据点，定义残差平方和
+Normal        |   ⟨Sc0,…,cm=i=0nyi−pxi2⟩
+Normal        | 使 S 取极小值的系数满足 ∂S/∂c_k=0（k=0,1,…,m），整理后得到 m+1 阶线性方程组，称为正规方程（normal equations）：
+Normal        |   ⟨VTVc=VTy⟩
+Normal        | 其中 V 为范德蒙矩阵，第 i 行为 (1, x_i, x_i², …, x_i^m)。解出 c 即得拟合多项式。需要注意，V^T V 的条件数是 V 的平方，节点越密、次数越高，矩阵越病态。
+Normal        | 2. 拟合效果的度量
+Normal        | 用残差平方和 SSE、均方根误差 RMSE 与决定系数 R² 三个指标衡量拟合优度：
+Normal        |   ⟨SSE=i=0nyi−ŷi2，RMSE=√SSEn+1⟩
+Normal        |   ⟨R2=1−SSEi=0nyi−ȳ2⟩
+Normal        | R² 越接近 1 表示拟合越好，但它会随次数增加单调不降，单看 R² 容易选出过拟合的高次多项式，因此还要结合系数大小与条件数一起判断。
+Normal        | 4.2 源程序
+Normal        | 程序直接按正规方程求解，并额外输出条件数用于判断病态程度；绘图部分把原始数据点与三条拟合曲线画在同一坐标系中。
+Normal        | import numpy as np
+Normal        | import matplotlib.pyplot as plt
+Normal        | X = np.array([0.0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0])
+Normal        | Y = np.array([1.0, 0.41, 0.50, 0.61, 0.91, 2.02, 2.46])
+Normal        | def poly_fit(x, y, deg):
+Normal        |     """最小二乘多项式拟合：解正规方程 (V^T V)c = V^T y"""
+Normal        |     V = np.vander(x, deg + 1, increasing=True)     # 第 i 行 (1, x_i, ..., x_i^deg)
+Normal        |     N = V.T @ V                                    # 法方程系数矩阵
+Normal        |     c = np.linalg.solve(N, V.T @ y)
+Normal        |     yhat = V @ c
+Normal        |     resid = y - yhat
+Normal        |     sse = float(resid @ resid)
+Normal        |     rmse = float(np.sqrt(sse / len(x)))
+Normal        |     r2 = float(1 - sse / ((y - y.mean()) ** 2).sum())
+Normal        |     return c, yhat, sse, rmse, r2, np.linalg.cond(N)
+Normal        | plt.rcParams["font.family"] = "serif"
+Normal        | plt.rcParams["font.serif"] = ["Times New Roman", "SimSun"]
+Normal        | plt.rcParams["axes.unicode_minus"] = False
+Normal        | for deg in (3, 4, 5):
+Normal        |     c, yhat, sse, rmse, r2, cond = poly_fit(X, Y, deg)
+Normal        |     print(f"--- {deg} 次多项式 ---")
+Normal        |     print("系数(升幂):", np.round(c, 6))
+Normal        |     print(f"SSE={sse:.6f}  RMSE={rmse:.6f}  R2={r2:.6f}  cond(V^T V)={cond:.3e}")
+Normal        |     tt = np.linspace(-0.02, 1.03, 400)
+Normal        |     plt.figure(figsize=(5.4, 3.3))
+Normal        |     plt.plot(tt, np.polyval(c[::-1], tt), "-", lw=1.5, label=f"{deg}-degree fit")
+Normal        |     plt.plot(X, Y, "o", ms=6, mfc="white", mec="r", mew=1.5, label="data")
+Normal        |     plt.xlabel("x"); plt.ylabel("y")
+Normal        |     plt.grid(True, ls=":"); plt.legend()
+Normal        |     plt.tight_layout()
+Normal        |     plt.savefig(f"fit{deg}.png", dpi=300)
+Normal        | 4.3 实验结果分析
+Normal        | 对同一组 7 个数据点分别做 3 次、4 次、5 次拟合，得到的系数如表 4-1。由于系数按升幂排列（c₀ 为常数项），可以直接写成多项式。
+Normal        | 表 4-1　三种次数的拟合多项式系数（升幂）
+[TABLE start] rows=4 cols=7
+  R0: 次数 | c₀ | c₁ | c₂ | c₃ | c₄ | c₅
+  R1: 3 次 | 0.926587 | -4.659066 | 12.814725 | -6.622061 | — | —
+  R2: 4 次 | 0.942721 | -5.298728 | 16.274740 | -12.334826 | 2.885286 | —
+  R3: 5 次 | 0.995470 | -11.004377 | 69.049821 | -172.710369 | 195.455382 | -79.326141
+[TABLE end]
+Normal        | 注：c₁ 量级的快速增大（−4.66→−11.00）与符号交替，是病态正规方程的典型征兆。
+Normal        | 把系数写成多项式更容易看出问题：3 次与 4 次的系数都在个位到十几之间，而 5 次拟合的系数依次为 0.995、−11.004、69.050、−172.710、195.455、−79.326，绝对值一路涨到 195并且正负交替。这种“大系数互相抵消”的组合，意味着函数值是由几个巨大的数相减得到的，舍入误差会被显著放大。
+Normal        | 表 4-2　三种拟合的误差指标与病态程度
+[TABLE start] rows=4 cols=6
+  R0: 次数 | SSE | RMSE | R² | 最大残差 | cond(VᵀV)
+  R1: 3 次 | 0.052550 | 0.086644 | 0.986215 | 0.172206 | 8.075e+03
+  R2: 4 次 | 0.050279 | 0.084751 | 0.986810 | 0.153549 | 2.542e+05
+  R3: 5 次 | 0.002619 | 0.019342 | 0.999313 | 0.037751 | 1.715e+07
+[TABLE end]
+Normal        | 注：SSE 为残差平方和，RMSE 为均方根误差，R² 为决定系数；条件数由 VᵀV 的 2-范数条件数给出。
+Normal        | 表 4-2 的数据很能说明问题。3 次到 4 次，SSE 从 0.052550 降到 0.050279，只改善了 4.3%，最大残差从 0.172 降到 0.154，肉眼几乎看不出差别；而 4 次到 5 次，SSE 骤降到 0.002619，改善 95%，R² 从 0.9868 升到 0.9993。单看这两个数字，5 次拟合似乎明显更好。
+Normal        |   [IMG#3 image19.png 90594B]
+Normal        | 图 4-1　3 次多项式拟合曲线与数据点对比
+Normal        |   [IMG#4 image20.png 90189B]
+Normal        | 图 4-2　4 次多项式拟合曲线与数据点对比
+Normal        |   [IMG#5 image21.png 91059B]
+Normal        | 图 4-3　5 次多项式拟合曲线与数据点对比
+Normal        | 但把三张图并排看，结论就变了。图 4-1 与图 4-2 的曲线形状几乎一致，都是先降后升的单谷形态，谷底在 x≈0.25 附近，与数据趋势吻合；图 4-3 的曲线虽然更贴近每个点，却在两端出现了明显翘起：x=0 处曲线冲到 1.25（数据是 1.00），x≈0.95 处冲到 2.6（数据是2.46），而 x=1.0 处又快速回落。这种端点摆动就是高阶多项式过拟合的典型表现。
+Normal        | 为什么高次拟合的“误差小”并不可信？原因在正规方程本身。范德蒙矩阵 V 的条件数随次数迅速增长，而正规方程把条件数平方：从表 4-2 看，3 次到 5 次，cond(VᵀV) 从 8.1×10³ 涨到 1.7×10⁷，放大了约 2000 倍。在双精度下，条件数 10⁷ 意味着大约损失 7 位有效数字，解出的系数已经不可靠——那些 195、−172 的大数正是病态的产物，而不是数据本身的特征。
+Normal        | 另一个角度是自由度。7 个数据点拟合 5 次多项式，只剩 2 个自由度，模型几乎是在“穿过”点而不是“概括”趋势。如果这些点来自带误差的观测，那么多出来的一个参数拟合的就是噪声，换成另一批同分布的数据，曲线形状可能完全不同。
+Normal        | 综合判断：本题应选 3 次。理由是它的 SSE 与 4 次几乎相同（差 4.3%），曲线形态稳定，系数在个位量级，条件数 8.1×10³ 处于安全范围；4 次多一个参数却几乎没有带来改善，属于冗余；5 次虽然把残差压到 1/20，但代价是系数爆炸、条件数恶化三个数量级、端点振荡，不具备外推能力。选模型的标准不是“误差最小”，而是“在可接受的误差下最简单、最稳健”。
+Normal        | 五、心得体会
+Normal        | 这次实验最大的收获是认识到“误差小”不等于“拟合好”。如果只看 SSE，5 次多项式以 0.0026 对 0.0526 完胜 3 次，差距 20 倍，看上去毫无争议。但把三条曲线画出来一比，5 次那条在两端明显翘起来，反而偏离了数据的整体趋势。老师说“看 R² 会被骗”，这次是真体会到了。
+Normal        | 第二个体会是条件数这个概念终于有了实感。以前只知道“病态”是个形容词，这次算出 cond(VᵀV) 从 10³ 涨到 10⁷，再看 5 次拟合的系数 195、−172，就明白那些大数是矩阵病态逼出来的，不是数据里有这个规律。系数大到要互相抵消才能算出 2.46，这种解本来就不可信。
+Normal        | 第三个是关于“选几次”。我原本以为次数越高越好，现在理解为：每增加一个参数，就要问它有没有带来实质改善。3 次到 4 次只改善 4.3%，说明第 4 个参数基本在拟合噪声；4 次到5 次改善很大，但代价是稳定性全面下降。真正合理的做法是留出验证点，看模型在没见过的数据上表现如何。
+Normal        | 后续想试着用正交多项式（如切比雪夫基）替代单项式基，看能不能在同样次数下把条件数降下来；另外想加一条“留一交叉验证”的曲线，用数据说话，而不是靠肉眼看图判断过拟合。

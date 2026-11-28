@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     chroma_dir: str = ".chroma_probe"
     rag_collection: str = "day020"
     rag_vec_file: str = "study_day_learns/day-020/split_embeddings.json"
+    # rerank：默认关。理由不是"怕慢"，是流式接口对首字延迟敏感 ——
+    # /rag/query/stream 的用户在等第一个字，每多 pool×40ms 都是可感知的退化；
+    # 而且首次请求还要多等 ~15s（CrossEncoder 构造）。
+    # 高质量场景显式传 rerank=True，或在这里/`.env` 里打开。
+    rag_rerank_enabled: bool = False
+    rag_rerank_pool: int = 10   # 粗召回池大小；实测 h08 在 dense 排第 6，pool 必须 ≥6
 
     # ── 关系数据库（业务数据）──────────────────────
     # 换库只改 .env 的 DATABASE_URL，代码一个字不动。

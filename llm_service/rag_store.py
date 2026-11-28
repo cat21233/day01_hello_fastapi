@@ -15,6 +15,18 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 _MODEL = None
 _CLIENT = None
 _DATA = None
+_RERANKER = None
+
+
+def get_reranker():
+    """惰性加载 + 缓存：CrossEncoder 构造要 15.1 秒（CPU），全局只做一次。
+    和 get_model() 同一个道理 —— 每次请求新建等于把接口拖死。"""
+    global _RERANKER
+    if _RERANKER is None:
+        from sentence_transformers import CrossEncoder
+
+        _RERANKER = CrossEncoder(str(ROOT / "models" / "bge-reranker-base"))
+    return _RERANKER
 
 
 def get_model():
@@ -91,12 +103,81 @@ def ingest(paths: list[str] | None = None, collection: str | None = None) -> dic
     return {"ingested": len(picked), "total": col.count()}
 
 
-def search(query: str, n: int = 3, collection: str | None = None, where: dict | None = None):
-    """语义检索。必须用 query_embeddings —— query_texts 会拉 384 维默认模型，与 512 维库错配。"""
+def search(
+    query: str,
+    n: int = 3,
+    collection: str | None = None,
+    where: dict | None = None,
+    rerank: bool | None = None,
+    pool: int | None = None,
+):
+    """语义检索，可选 cross-encoder 重排。
+
+    返回 Chroma 原生结构 + 一个 `score_kind` 键，调用方必须看它再解释 score：
+      score_kind == "cosine"  → distances 是 l2 距离，score = 1 - d 是余弦相似度
+      score_kind == "rerank"  → distances 被换成了 (1 - rerank概率)，score = 1 - d
+                                得到的是 Sigmoid 概率，不是余弦
+    两个 0.76 长得一样但含义不同 —— 不标注就是"口径差一点、数字说谎"。
+
+    rerank=None 时读配置（默认关，见 config.py 里的理由）；
+    显式传 True/False 可覆盖单次调用。
+
+    pool 与 n 不是一回事：pool = 粗召回池大小，n = 最终返回条数。
+    """
+    use_rerank = settings.rag_rerank_enabled if rerank is None else rerank
+
+    if use_rerank:
+        p = settings.rag_rerank_pool if pool is None else pool
+        return _search_reranked(query, n, collection, where, p)
+
+    # 必须用 query_embeddings —— query_texts 会拉 384 维默认模型，与 512 维库错配
     qe = get_model().encode([query], normalize_embeddings=True).tolist()
-    return get_collection(collection).query(
+    raw = get_collection(collection).query(
         query_embeddings=qe, n_results=n, where=where
     )
+    raw["score_kind"] = "cosine"
+    return raw
+
+
+def _search_reranked(
+    query: str, n: int, collection: str | None, where: dict | None, pool: int
+):
+    """dense 粗召回 pool 条 → cross-encoder 精排 → 取前 n 条。
+
+    为什么分两阶段：dense 是「一次编码，多次比较」（向量预存好，算余弦很便宜），
+    cross-encoder 是「每次比较都要重新过一遍模型」（贵，CPU 上每对 ~40ms）。
+    所以只能先用便宜的捞一批进来，再对这批精排。
+
+    pool 是 rerank 的天花板：答案不在池内，精排再强也碰不到。
+    （实测依据：v2 的 h08 在 dense 排第 6，pool=5 时 MISS，pool=10 时跳到第 1。）
+    """
+    qe = get_model().encode([query], normalize_embeddings=True).tolist()
+    raw = get_collection(collection).query(
+        query_embeddings=qe,
+        n_results=max(pool, n),  # 池子至少装得下 n 条，否则精排无从下手
+        where=where,
+    )
+
+    docs = raw["documents"][0]
+    if not docs:
+        raw["score_kind"] = "rerank"
+        return raw
+
+    scores = get_reranker().predict([(query, d) for d in docs])
+    # 不用 numpy：sorted 对 list 下标排序就够了，少一个依赖
+    order = sorted(range(len(scores)), key=lambda i: -float(scores[i]))[:n]
+
+    # ids / documents / metadatas / distances 四个数组必须按同一个 order 一起重排。
+    # 只重排其中一个会静默错位 —— 调用方 zip 四个数组时不会报错，
+    # 只会出现「分数很高但内容对不上」，最难查。
+    for key in ("ids", "documents", "metadatas"):
+        vals = raw[key][0]
+        raw[key] = [[vals[i] for i in order]]
+    # distances：把 rerank 概率转成补数（1 - p），让调用方原来的 score = 1 - d 不变，
+    # 但量纲已经换了 —— 必须靠 score_kind 让调用方知道这个数是什么。
+    raw["distances"] = [[round(1.0 - float(scores[i]), 6) for i in order]]
+    raw["score_kind"] = "rerank"
+    return raw
 
 
 def build_context(hits: list[dict], max_chars: int = 2000) -> str:

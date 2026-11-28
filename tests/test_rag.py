@@ -25,7 +25,8 @@ client = TestClient(app)
 # （含模块 docstring），chunk_size=200 会整体重排，这个数必须重新量。
 # 量法：python -c "from llm_service import rag_store; ..." 或看 _probe_split 输出。
 # 2026-10-18：补 docstring 后 30 → 37。
-AUTH_BLOCKS = 37
+# 2026-11-26：加文件级摘要后 37 → 38（代码块 37 + 摘要块 1）。
+AUTH_BLOCKS = 38
 TMP = "pytest_rag_tmp"
 
 
@@ -108,7 +109,11 @@ def test_query_shape_and_score():
     assert len(body["hits"]) == 3
 
     hit = body["hits"][0]
-    assert set(hit) == {"source", "score", "text"}
+    # score_kind 必填：cosine 时 score = 1 - 距离（范围 [-1,1]），
+    # rerank 时 score 是 Sigmoid 概率（范围 [0,1]）——
+    # 两个 0.7 含义不同，所以这个字段不是装饰，是口径声明。
+    assert set(hit) == {"source", "score", "text", "score_kind"}
+    assert hit["score_kind"] == "cosine"     # 默认不重排，走老口径
     assert isinstance(hit["score"], float)
     assert hit["text"]                       # 原文非空，拼 prompt 要用
     assert hit["source"].endswith(".py")     # 来源必须是语料文件，不能是空串/路径串错
